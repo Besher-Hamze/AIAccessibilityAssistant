@@ -33,7 +33,7 @@
         <mxCell id="aiBox" value="AI Services" style="swimlane;startSize=28;fillColor=#F5F5F5;strokeColor=#757575;fontSize=13;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="360" y="460" width="500" height="180" as="geometry" />
         </mxCell>
-        <mxCell id="whisper" value="FastAPI ai-service&#xa;Whisper STT&#xa;:8000" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1565C0;fontSize=12;fontStyle=1;" vertex="1" parent="aiBox">
+        <mxCell id="whisper" value="FastAPI ai-service&#xa;Whisper STT · Edge TTS&#xa;بصمة الصوت (TitaNet)&#xa;:8000" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1565C0;fontSize=12;fontStyle=1;" vertex="1" parent="aiBox">
           <mxGeometry x="40" y="55" width="180" height="90" as="geometry" />
         </mxCell>
         <mxCell id="ollama" value="Ollama&#xa;Qwen2.5 (0.5b / 3b / 7b)&#xa;Function Calling&#xa;:11434" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1BEE7;strokeColor=#7B1FA2;fontSize=12;fontStyle=1;" vertex="1" parent="aiBox">
@@ -62,7 +62,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e3l" value="STT proxy" style="edgeLabel;fontSize=11;backgroundColor=#ffffff;" vertex="1" connectable="0" parent="e3">
+        <mxCell id="e3l" value="STT · TTS · بصمة" style="edgeLabel;fontSize=11;backgroundColor=#ffffff;" vertex="1" connectable="0" parent="e3">
           <mxGeometry x="-0.2" relative="1" as="geometry"><mxPoint x="-30" as="offset" /></mxGeometry>
         </mxCell>
 
@@ -78,7 +78,7 @@
           <mxGeometry x="0.15" relative="1" as="geometry"><mxPoint x="30" as="offset" /></mxGeometry>
         </mxCell>
 
-        <mxCell id="note" value="Flutter لا يتصل مباشرة بـ Whisper أو Ollama. القراءة الصوتية تتم على الجهاز (flutter_tts)." style="text;html=1;align=center;fontSize=12;fontColor=#555555;" vertex="1" parent="1">
+        <mxCell id="note" value="Flutter لا يتصل مباشرة بـ Whisper أو Ollama. القراءة الصوتية: flutter_tts على أندرويد، وEdge TTS عبر الخادم على ويندوز." style="text;html=1;align=center;fontSize=12;fontColor=#555555;" vertex="1" parent="1">
           <mxGeometry x="300" y="680" width="700" height="30" as="geometry" />
         </mxCell>
       </root>

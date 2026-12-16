@@ -3,53 +3,48 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/chat_message.dart';
 import '../services/api_service.dart';
+import '../services/mobile_speech.dart';
 import '../services/windows_speech.dart';
 import '../utils/speech_text.dart';
 
 class ChatProvider extends ChangeNotifier {
-  static const _modelPrefsKey = 'ollama_model';
 
   final ApiService _api;
   final FlutterTts _tts = FlutterTts();
 
-  /// On Windows speech comes from the server's Edge voice instead of flutter_tts.
+  /// Replies are spoken with the OpenAI voice from the server. On Windows it
+  /// plays through PowerShell (flutter_tts crashes there); on phones through
+  /// audioplayers, with the phone's own voice (flutter_tts) as a fallback.
   final WindowsSpeech? _windowsSpeech = Platform.isWindows ? WindowsSpeech() : null;
+  final MobileSpeech? _mobileSpeech =
+      Platform.isAndroid || Platform.isIOS ? MobileSpeech() : null;
 
   List<ChatMessage> _messages = [];
-  List<String> _availableModels = [];
-  String? _selectedModel;
   bool _isProcessing = false;
   bool _isSpeaking = false;
   String? _speakingText;
   bool _autoSpeak = true;
-  bool _modelsLoading = false;
   bool _ttsReady = false;
   String? _error;
   double _speechRate = 0.5;
   Completer<void>? _speechDone;
 
-  String? _lastGender;
   String? _lastToolUsed;
   DateTime? _speechAudioAt;
   int _requestId = 0;
 
   ChatProvider(this._api) {
     _initTts();
-    _restoreSelectedModel();
   }
 
   List<ChatMessage> get messages => _messages;
-  List<String> get availableModels => _availableModels;
-  String? get selectedModel => _selectedModel;
   bool get isProcessing => _isProcessing;
   bool get isSpeaking => _isSpeaking;
   String? get speakingText => _speakingText;
   bool get autoSpeak => _autoSpeak;
-  bool get modelsLoading => _modelsLoading;
   String? get error => _error;
   String? get lastToolUsed => _lastToolUsed;
 
@@ -61,7 +56,7 @@ class ChatProvider extends ChangeNotifier {
   /// (PowerShell + media player startup on Windows).
   Duration get speechAudioWarmup => _windowsSpeech != null
       ? const Duration(milliseconds: 1800)
-      : const Duration(milliseconds: 700);
+      : const Duration(milliseconds: 600);
 
   String? get lastAssistantReply {
     for (final m in _messages.reversed) {
@@ -147,49 +142,6 @@ class ChatProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _restoreSelectedModel() async {
-    final prefs = await SharedPreferences.getInstance();
-    _selectedModel = prefs.getString(_modelPrefsKey);
-    notifyListeners();
-  }
-
-  Future<void> loadModels() async {
-    _modelsLoading = true;
-    notifyListeners();
-    try {
-      final data = await _api.getAiModels();
-      final models = (data['models'] as List<dynamic>? ?? [])
-          .map((e) => e.toString())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      _availableModels = models;
-
-      final current = data['current']?.toString();
-      if (_selectedModel == null ||
-          (_selectedModel!.isNotEmpty &&
-              models.isNotEmpty &&
-              !models.contains(_selectedModel))) {
-        _selectedModel = models.contains(current)
-            ? current
-            : (models.isNotEmpty ? models.first : current);
-        if (_selectedModel != null) {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(_modelPrefsKey, _selectedModel!);
-        }
-      }
-    } catch (_) {}
-    _modelsLoading = false;
-    notifyListeners();
-  }
-
-  Future<void> setSelectedModel(String? model) async {
-    if (model == null || model.isEmpty || model == _selectedModel) return;
-    _selectedModel = model;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_modelPrefsKey, model);
-    notifyListeners();
-  }
-
   Future<void> toggleAutoSpeak() async {
     if (_isSpeaking) {
       await stopSpeaking();
@@ -240,6 +192,7 @@ class ChatProvider extends ChangeNotifier {
     String? speakerGender,
     String? speakerGenderAr,
     double? confidence,
+    bool forceSpeak = false,
     void Function(String? tool, dynamic toolResult, bool mutated)? onReply,
   }) async {
     if (text.trim().isEmpty || _isProcessing) return false;
@@ -267,13 +220,12 @@ class ChatProvider extends ChangeNotifier {
     _isProcessing = true;
     _error = null;
     _lastToolUsed = null;
-    if (speakerGender != null) _lastGender = speakerGender;
     notifyListeners();
 
     final requestId = ++_requestId;
     var mutated = false;
     try {
-      final result = await _api.chat(text.trim(), model: _selectedModel);
+      final result = await _api.chat(text.trim());
       if (requestId != _requestId) return false;
       _messages.removeWhere((m) => m.id == 'loading');
 
@@ -298,7 +250,7 @@ class ChatProvider extends ChangeNotifier {
       _isProcessing = false;
       notifyListeners();
       onReply?.call(tool, result['toolResult'], mutated);
-      if (_autoSpeak) {
+      if (_autoSpeak || forceSpeak) {
         await _speak(reply);
       }
     } catch (e) {
@@ -307,7 +259,7 @@ class ChatProvider extends ChangeNotifier {
       _error = e.toString().replaceAll('Exception: ', '');
       final reply = e is TimeoutException
           ? 'استغرق الطلب وقتاً طويلاً. حاول مرة أخرى أو قل طلباً أقصر.'
-          : 'عذراً، حدث خطأ. تأكد من تشغيل الخادم و Ollama.';
+          : 'عذراً، حدث خطأ. تأكد من تشغيل الخادم والاتصال بـ OpenAI.';
       _messages.add(ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         role: 'assistant',
@@ -317,7 +269,7 @@ class ChatProvider extends ChangeNotifier {
       _isProcessing = false;
       notifyListeners();
       // Someone who cannot see or reach the screen must still hear the failure.
-      if (_autoSpeak) await _speak(reply);
+      if (_autoSpeak || forceSpeak) await _speak(reply);
     }
 
     _isProcessing = false;
@@ -335,14 +287,22 @@ class ChatProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Map<String, dynamic>> enrollVoiceprint(String path) =>
-      _api.enrollVoiceprint(File(path));
+  Future<Map<String, dynamic>> enrollVoiceprint(
+    String path, {
+    VoiceprintSecret? secret,
+    String? newPin,
+  }) =>
+      _api.enrollVoiceprint(File(path), secret: secret, newPin: newPin);
+
+  Future<void> unlockVoiceprint(VoiceprintSecret secret) =>
+      _api.unlockVoiceprint(secret);
 
   Future<Map<String, dynamic>> voiceprintStatus() => _api.getVoiceprintStatus();
 
-  Future<void> deleteVoiceprint() => _api.deleteVoiceprint();
+  Future<void> deleteVoiceprint(VoiceprintSecret secret) =>
+      _api.deleteVoiceprint(secret);
 
-  /// Sends a recorded WAV file to Whisper. Returns text + speaker info.
+  /// Sends a recorded WAV file to the server (OpenAI transcription).
   Future<Map<String, dynamic>> transcribe(String path) async {
     final stt = await _api.speechToText(File(path));
     return stt;
@@ -390,18 +350,25 @@ class ChatProvider extends ChangeNotifier {
 
     final windows = _windowsSpeech;
     if (windows != null) {
-      await _speakOnWindows(windows, original, cleaned);
+      await _speakRemote(original, cleaned, (mp3) => windows.play(mp3));
       return;
     }
+    final mobile = _mobileSpeech;
+    if (mobile != null) {
+      final ok = await _speakRemote(original, cleaned, mobile.play);
+      if (ok) return;
+      // Server voice unavailable: fall back to the phone's own voice.
+    }
+    await _speakOnDevice(original, cleaned);
+  }
 
+  Future<void> _speakOnDevice(String original, String cleaned) async {
     if (!_ttsReady) {
       await _initTts();
     }
 
     try {
       await stopSpeaking();
-      final female = _lastGender == 'female';
-      await _tts.setPitch(female ? 1.18 : 0.95);
       _speakingText = original;
       _isSpeaking = true;
       final done = Completer<void>();
@@ -427,22 +394,35 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _speakOnWindows(WindowsSpeech windows, String original, String cleaned) async {
+  /// Fetches the OpenAI voice and plays it. Returns false if it could not
+  /// be fetched (so the caller can fall back); true if played or cancelled.
+  Future<bool> _speakRemote(
+    String original,
+    String cleaned,
+    Future<void> Function(List<int> mp3) play,
+  ) async {
     await stopSpeaking();
     _speakingText = original;
     _isSpeaking = true;
     _speechAudioAt = null;
     notifyListeners();
     try {
-      final mp3 = await _api.textToSpeech(cleaned);
-      // Stopped (or replaced) while the audio was being generated.
-      if (_speakingText != original) return;
-      _speechAudioAt = DateTime.now();
       // speechRate 0.5 is normal speed.
-      await windows.play(mp3, speed: (0.5 + _speechRate).clamp(0.6, 1.5));
+      final mp3 = await _api.textToSpeech(
+        cleaned,
+        speed: (0.5 + _speechRate).clamp(0.6, 1.5),
+      );
+      // Stopped (or replaced) while the audio was being generated.
+      if (_speakingText != original) return true;
+      _speechAudioAt = DateTime.now();
+      await play(mp3);
+      return true;
     } catch (e) {
-      _error = 'تعذر تشغيل الصوت. تأكد من تشغيل خدمة الصوت.';
-      if (kDebugMode) debugPrint('Windows TTS failed: $e');
+      if (kDebugMode) debugPrint('Server TTS failed: $e');
+      if (_mobileSpeech == null) {
+        _error = 'تعذر تشغيل الصوت. تأكد من الاتصال بالخادم.';
+      }
+      return false;
     } finally {
       if (_speakingText == original) {
         _isSpeaking = false;
@@ -462,12 +442,9 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> stopSpeaking() async {
     try {
-      final windows = _windowsSpeech;
-      if (windows != null) {
-        await windows.stop();
-      } else {
-        await _tts.stop();
-      }
+      await _windowsSpeech?.stop();
+      await _mobileSpeech?.stop();
+      if (_windowsSpeech == null) await _tts.stop();
     } catch (_) {}
     _completeSpeech();
     if (_isSpeaking || _speakingText != null) {

@@ -184,6 +184,10 @@ export class AiToolsService {
       case 'get_invoice_details':
         return this.invoices.findByNumber(String(args.invoiceNumber));
 
+      case 'open_screen':
+        // The app does the navigation when it sees this tool in the answer.
+        return { screen: String(args.screen ?? 'home') };
+
       case 'top_customers':
         return this.invoices.topCustomers(
           args.limit ? Number(args.limit) : 5,

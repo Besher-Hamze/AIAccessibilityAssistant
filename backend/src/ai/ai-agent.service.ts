@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { OllamaMessage, OllamaService } from './ollama.service';
+import { ChatModelMessage, OpenAiService } from './openai.service';
 import { AiToolsService } from './ai-tools.service';
 import {
   formatToolReply,
+  isReadRequest,
   matchIntent,
   matchLooseListIntent,
 } from './intent-router';
@@ -13,7 +14,7 @@ export interface ChatResult {
   reply: string;
   toolUsed?: string;
   toolResult?: unknown;
-  intent?: 'ollama' | 'direct' | 'loose';
+  intent?: 'openai' | 'direct' | 'loose';
   speak: boolean;
 }
 
@@ -22,7 +23,7 @@ export class AiAgentService {
   private readonly logger = new Logger(AiAgentService.name);
 
   constructor(
-    private ollama: OllamaService,
+    private openai: OpenAiService,
     private tools: AiToolsService,
     private prisma: PrismaService,
   ) {}
@@ -60,10 +61,10 @@ export class AiAgentService {
 
     messages.push({ role: 'user', content: message });
 
-    let response: OllamaMessage;
+    let response: ChatModelMessage;
     let modelFailed = false;
     try {
-      response = await this.ollama.chat(messages, model, signal);
+      response = await this.openai.chat(messages, model, signal);
     } catch (err) {
       if (signal?.aborted) {
         // Cancelled by the user: do nothing, and keep it out of the history.
@@ -71,7 +72,7 @@ export class AiAgentService {
         return { reply: '', speak: false };
       }
       // Model down or too slow: the keyword matchers below can still answer.
-      this.logger.warn(`Ollama failed: ${err}`);
+      this.logger.warn(`OpenAI failed: ${err}`);
       modelFailed = true;
       response = { role: 'assistant', content: '' };
     }
@@ -82,7 +83,7 @@ export class AiAgentService {
       const args = parseToolArgs(call.function.arguments);
 
       this.logger.log(
-        `Ollama chose tool: ${toolName} (model=${model ?? 'default'})`,
+        `OpenAI chose tool: ${toolName} (model=${model ?? 'default'})`,
       );
       try {
         const toolResult = await this.tools.execute(toolName, args, userRole);
@@ -96,10 +97,17 @@ export class AiAgentService {
         });
 
         const formatted = formatToolReply(toolName, toolResult, args);
-        const reply =
-          formatted !== 'تم تنفيذ الطلب.'
+        // Only for lookups: a change must report exactly what was done.
+        const focused =
+          isReadRequest(message) &&
+          /^(list|search|get|top|low|sales|customers)_/.test(toolName);
+        const reply = focused
+          ? await this.openai
+              .generateFinalReply(message, toolName, toolResult, model, true)
+              .catch(() => formatted)
+          : formatted !== 'تم تنفيذ الطلب.'
             ? formatted
-            : await this.ollama.generateFinalReply(
+            : await this.openai.generateFinalReply(
                 message,
                 toolName,
                 toolResult,
@@ -115,7 +123,7 @@ export class AiAgentService {
               JSON.stringify({
                 toolUsed: toolName,
                 toolResult,
-                intent: 'ollama',
+                intent: 'openai',
               }),
             ),
           },
@@ -125,11 +133,11 @@ export class AiAgentService {
           reply,
           toolUsed: toolName,
           toolResult,
-          intent: 'ollama',
+          intent: 'openai',
           speak,
         };
       } catch (err) {
-        this.logger.warn(`Ollama tool ${toolName} failed: ${err}`);
+        this.logger.warn(`OpenAI tool ${toolName} failed: ${err}`);
         // A real reason ("not enough stock") helps more than a retry that could
         // run a different, wrong action.
         const reason = errorMessage(err);
@@ -137,7 +145,7 @@ export class AiAgentService {
         await this.prisma.chatMessage.create({
           data: { userId, role: 'assistant', content: reply },
         });
-        return { reply, toolUsed: toolName, intent: 'ollama', speak };
+        return { reply, toolUsed: toolName, intent: 'openai', speak };
       }
     }
 

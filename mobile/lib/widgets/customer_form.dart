@@ -83,8 +83,19 @@ Future<bool> showCustomerForm(BuildContext context, {Customer? customer}) async 
                     if (ctx.mounted) Navigator.pop(ctx, true);
                   } catch (e) {
                     if (ctx.mounted) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+                      await showDialog<void>(
+                        context: ctx,
+                        builder: (d) => AlertDialog(
+                          icon: const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 36),
+                          title: const Text('لم يتم الحفظ', textAlign: TextAlign.center),
+                          content: Text(e.toString().replaceAll('Exception: ', '')),
+                          actions: [
+                            FilledButton(
+                              onPressed: () => Navigator.pop(d),
+                              child: const Text('حسناً'),
+                            ),
+                          ],
+                        ),
                       );
                     }
                   }

@@ -282,6 +282,23 @@ function money(v: unknown): string {
   return Number.isFinite(n) ? n.toLocaleString('en') : String(v ?? 0);
 }
 
+function statusAr(status: unknown): string {
+  const names: Record<string, string> = {
+    PAID: 'مدفوعة',
+    PENDING: 'معلقة',
+    DRAFT: 'مسودة',
+    CANCELLED: 'ملغاة',
+  };
+  return names[String(status)] ?? String(status);
+}
+
+/** "اقرالي فاتورة محمد", "احكيلي اسم العميل": wants one thing read, not a list. */
+export function isReadRequest(message: string): boolean {
+  return /(^|\s)(و)?(اقرا|اقري|تقرا|تقرالي|قرالي|قرا|احكيلي|سمعني|اسمعني|خبرني)/.test(
+    normalizeAr(message),
+  );
+}
+
 export function formatToolReply(
   tool: string,
   result: unknown,
@@ -347,7 +364,7 @@ export function formatToolReply(
         args.customerName ??
         '';
       if (tool === 'get_latest_invoice') {
-        return `آخر فاتورة رقم ${first.number} للعميل ${cust} بمبلغ ${money(first.total)} ليرة وحالتها ${first.status}.`;
+        return `آخر فاتورة رقم ${first.number} للعميل ${cust} بمبلغ ${money(first.total)} ليرة وحالتها ${statusAr(first.status)}.`;
       }
       const lines = invoices.slice(0, 8).map((inv) => {
         const x = inv as Record<string, unknown>;
@@ -362,7 +379,7 @@ export function formatToolReply(
       return `تم إنشاء الفاتورة رقم ${inv.number} بمبلغ ${money(inv.total)} ليرة.`;
     }
     case 'update_invoice_status':
-      return `تم تغيير حالة الفاتورة ${args.invoiceNumber} إلى ${args.status}.`;
+      return `تم تغيير حالة الفاتورة ${args.invoiceNumber} إلى ${statusAr(args.status)}.`;
     case 'generate_report': {
       const r = result as Record<string, unknown>;
       return `تقرير جاهز: ${r.count ?? 0} فاتورة بإجمالي ${money(r.totalAmount)} ليرة. يمكنك تنزيله من شاشة التقارير.`;
@@ -397,6 +414,22 @@ export function formatToolReply(
         .join('، ');
       const day = new Date(inv.date).toISOString().split('T')[0];
       return `الفاتورة ${inv.number} للعميل ${inv.customer.name} بتاريخ ${day} بمبلغ ${money(inv.total)} ليرة: ${items}.`;
+    }
+    case 'open_screen': {
+      const names: Record<string, string> = {
+        home: 'الصفحة الرئيسية',
+        customers: 'صفحة العملاء',
+        products: 'صفحة المنتجات',
+        invoices: 'صفحة الفواتير',
+        settings: 'صفحة الإعدادات',
+        insights: 'صفحة التحليلات',
+        help: 'دليل الأوامر',
+        users: 'إدارة المستخدمين',
+        audit: 'سجل العمليات',
+        newInvoice: 'شاشة فاتورة جديدة',
+      };
+      const { screen } = result as { screen: string };
+      return `${names[screen] ?? 'الصفحة الرئيسية'}.`;
     }
     case 'top_customers':
       if (!list.length) return 'لا توجد مبيعات بعد.';

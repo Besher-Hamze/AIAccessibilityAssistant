@@ -30,6 +30,7 @@ model User {
 
   chatMessages ChatMessage[]
   auditLogs    AuditLog[]
+  voicePrint   VoicePrint?
 }
 
 model Customer {
@@ -90,6 +91,20 @@ model ChatMessage {
   content   String
   metadata  Json?
   createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// A 2–10 s WAV of the user's voice. OpenAI uses it as a "known speaker" so the
+/// assistant transcribes only this person. Biometric data: never export it.
+model VoicePrint {
+  userId      String    @id
+  audio       Bytes
+  /// bcrypt hash of the lock code needed to replace or delete the voiceprint.
+  pinHash     String?
+  pinFails    Int       @default(0)
+  lockedUntil DateTime?
+  createdAt   DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

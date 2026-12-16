@@ -6,8 +6,8 @@ import '../providers/chat_provider.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/voice_assistant_provider.dart';
 import '../theme/app_theme.dart';
-import '../widgets/server_settings_card.dart';
 import 'audit_screen.dart';
+import '../widgets/pin_dialog.dart';
 import 'help_screen.dart';
 import 'insights_screen.dart';
 import 'users_screen.dart';
@@ -44,7 +44,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'التحكم الصوتي · الوصولية · السيرفر',
+                'التحكم الصوتي · الوصولية',
                 style: TextStyle(color: Colors.white.withValues(alpha: 0.85)),
               ),
             ],
@@ -116,7 +116,6 @@ class SettingsScreen extends StatelessWidget {
           icon: Icons.subtitles_rounded,
         ),
         _VoiceprintCard(voice: voice),
-        _ModelPicker(chat: chat),
         const SizedBox(height: 18),
         const Text(
           'الوصولية',
@@ -137,13 +136,6 @@ class SettingsScreen extends StatelessWidget {
           onChanged: a11y.setLargeControls,
           icon: Icons.touch_app_rounded,
         ),
-        const SizedBox(height: 18),
-        const Text(
-          'السيرفر',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        const ServerSettingsCard(),
         const SizedBox(height: 12),
         ListTile(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -273,6 +265,41 @@ class _VoiceprintCard extends StatelessWidget {
 
   const _VoiceprintCard({required this.voice});
 
+  Future<void> _enroll(BuildContext context) async {
+    if (!voice.hasVoiceprint) {
+      final pin = await askNewPin(context);
+      if (pin != null) await voice.enrollVoice(newPin: pin);
+      return;
+    }
+    final hadPin = voice.voiceprintHasPin;
+    final secret = await askVoiceprintUnlock(
+      context,
+      title: 'إعادة تسجيل البصمة',
+      action: 'متابعة',
+      hasPin: hadPin,
+      onUnlock: voice.unlockVoiceprint,
+    );
+    if (secret == null || !context.mounted) return;
+    // Opened with the password: the code is missing or forgotten, so set one.
+    final newPin = secret.pin == null ? await askNewPin(context) : null;
+    if (secret.pin == null && newPin == null) return;
+    await voice.enrollVoice(secret: secret, newPin: newPin);
+  }
+
+  Future<void> _delete(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final secret = await askVoiceprintUnlock(
+      context,
+      title: 'حذف بصمة الصوت',
+      action: 'حذف',
+      hasPin: voice.voiceprintHasPin,
+      onUnlock: voice.deleteVoice,
+    );
+    if (secret != null) {
+      messenger.showSnackBar(const SnackBar(content: Text('تم حذف البصمة')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final enrolled = voice.hasVoiceprint;
@@ -315,75 +342,20 @@ class _VoiceprintCard extends StatelessWidget {
             children: [
               Expanded(
                 child: FilledButton(
-                  onPressed: voice.enrolling ? null : voice.enrollVoice,
+                  onPressed: voice.enrolling ? null : () => _enroll(context),
                   child: Text(enrolled ? 'إعادة التسجيل' : 'سجّل بصمتي'),
                 ),
               ),
               if (enrolled) ...[
                 const SizedBox(width: 8),
-                OutlinedButton(
+                OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                  onPressed: voice.deleteVoice,
-                  child: const Text('حذف'),
+                  onPressed: () => _delete(context),
+                  icon: const Icon(Icons.lock_rounded, size: 20),
+                  label: const Text('حذف'),
                 ),
               ],
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ModelPicker extends StatelessWidget {
-  final ChatProvider chat;
-
-  const _ModelPicker({required this.chat});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.navy.withValues(alpha: 0.06)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.memory_rounded, color: AppColors.primary),
-          const SizedBox(width: 12),
-          const Text('نموذج الذكاء', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: chat.modelsLoading && chat.availableModels.isEmpty
-                ? const Text('جاري جلب النماذج...', style: TextStyle(color: AppColors.muted))
-                : DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      isExpanded: true,
-                      value: chat.availableModels.contains(chat.selectedModel)
-                          ? chat.selectedModel
-                          : null,
-                      hint: Text(
-                        chat.availableModels.isEmpty
-                            ? 'لا توجد نماذج (تحقق من Ollama)'
-                            : 'اختر النموذج',
-                      ),
-                      items: chat.availableModels
-                          .map((m) => DropdownMenuItem(
-                                value: m,
-                                child: Text(m, overflow: TextOverflow.ellipsis),
-                              ))
-                          .toList(),
-                      onChanged: chat.isProcessing ? null : chat.setSelectedModel,
-                    ),
-                  ),
-          ),
-          IconButton(
-            tooltip: 'تحديث النماذج',
-            onPressed: chat.modelsLoading ? null : chat.loadModels,
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
           ),
         ],
       ),

@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../config/api_config.dart';
 import '../providers/auth_provider.dart';
 import '../providers/voice_assistant_provider.dart';
 import '../theme/app_theme.dart';
-import '../widgets/server_settings_card.dart';
 import '../widgets/voice_orb.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -16,7 +14,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController(text: 'admin@accounting.local');
-  final _passwordController = TextEditingController(text: 'admin123');
+  final _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _obscure = true;
   late final VoiceAssistantProvider _voice;
@@ -36,15 +34,11 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  /// "ادخل كمدير" / "ادخل كمستخدم" fill the demo account; "ادخل" uses the form.
+  /// "ادخل" presses the login button with what is in the form. The server has
+  /// no demo passwords, so "ادخل كمستخدم" only switches the email.
   Future<bool> _voiceLogin(String? role) async {
-    if (role == 'user') {
-      _emailController.text = 'user@accounting.local';
-      _passwordController.text = 'user123';
-    } else if (role == 'admin' && _emailController.text.trim().isEmpty) {
-      _emailController.text = 'admin@accounting.local';
-      _passwordController.text = 'admin123';
-    }
+    if (role == 'user') _emailController.text = 'user@accounting.local';
+    if (role == 'admin') _emailController.text = 'admin@accounting.local';
     return _login();
   }
 
@@ -55,44 +49,6 @@ class _LoginScreenState extends State<LoginScreen> {
           _emailController.text.trim(),
           _passwordController.text,
         );
-  }
-
-  void _openServerSettings() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            MediaQuery.viewInsetsOf(ctx).bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.black26,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const ServerSettingsCard(compact: true),
-            ],
-          ),
-        );
-      },
-    ).then((_) {
-      if (mounted) setState(() {});
-    });
   }
 
   @override
@@ -109,15 +65,6 @@ class _LoginScreenState extends State<LoginScreen> {
         child: SafeArea(
           child: Stack(
             children: [
-              Positioned(
-                top: 8,
-                left: 8,
-                child: IconButton(
-                  tooltip: 'إعدادات السيرفر',
-                  onPressed: _openServerSettings,
-                  icon: const Icon(Icons.settings_ethernet_rounded, color: Colors.white),
-                ),
-              ),
               Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
@@ -242,21 +189,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                       )
                                     : const Text('دخول'),
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              'تجريبي: admin@accounting.local / admin123',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: AppColors.muted.withValues(alpha: 0.9), fontSize: 12),
-                            ),
-                            const SizedBox(height: 10),
-                            TextButton.icon(
-                              onPressed: _openServerSettings,
-                              icon: const Icon(Icons.dns_rounded, size: 18),
-                              label: Text(
-                                'السيرفر: ${ApiConfig.host}',
-                                textDirection: TextDirection.ltr,
                               ),
                             ),
                           ],

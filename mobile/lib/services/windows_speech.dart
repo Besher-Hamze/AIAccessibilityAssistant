@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
-/// Plays server-generated speech (Edge neural voice MP3) on Windows.
+/// Plays server-generated speech (OpenAI voice MP3) on Windows.
 ///
 /// flutter_tts is not used on Windows: its plugin crashes the app
 /// (null result in stop()), and Windows usually has no Arabic voice anyway.

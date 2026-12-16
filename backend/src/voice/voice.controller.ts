@@ -1,131 +1,115 @@
 import {
-  Controller,
-  Post,
-  Get,
-  UseGuards,
-  UseInterceptors,
-  UploadedFile,
+  BadRequestException,
   Body,
+  Controller,
+  Get,
+  Post,
+  Request,
   Res,
   StreamableFile,
-  Delete,
-  Request,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ConfigService } from '@nestjs/config';
-import axios from 'axios';
 import type { Response } from 'express';
-import { IsOptional, IsString } from 'class-validator';
+import { IsNumber, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OpenAiAudioService } from './openai-audio.service';
 
 class TtsDto {
   @IsString()
+  @MinLength(1)
   text: string;
 
   @IsOptional()
-  @IsString()
-  voice?: string;
+  @IsNumber()
+  @Min(0.25)
+  @Max(4)
+  speed?: number;
 }
+
+class UnlockDto {
+  @IsOptional()
+  @IsString()
+  pin?: string;
+
+  @IsOptional()
+  @IsString()
+  password?: string;
+}
+
+class EnrollDto extends UnlockDto {
+  @IsOptional()
+  @IsString()
+  newPin?: string;
+}
+
+/** OpenAI's transcription limit; recordings from the app are far smaller. */
+const audioUpload = FileInterceptor('audio', { limits: { fileSize: 25 * 1024 * 1024 } });
 
 @Controller('voice')
 @UseGuards(JwtAuthGuard)
 export class VoiceController {
-  private readonly aiServiceUrl: string;
-
-  constructor(config: ConfigService) {
-    this.aiServiceUrl = config.get('AI_SERVICE_URL', 'http://localhost:8000');
-  }
+  constructor(private audio: OpenAiAudioService) {}
 
   @Post('speech-to-text')
-  @UseInterceptors(FileInterceptor('audio'))
-  async speechToText(
+  @UseInterceptors(audioUpload)
+  speechToText(
     @UploadedFile() file: Express.Multer.File,
     @Request() req: { user: { id: string } },
   ) {
-    if (!file) {
-      return { text: '', error: 'لم يتم إرسال ملف صوتي' };
-    }
-
-    const formData = this.audioForm(file, req.user.id);
-
-    const { data } = await axios.post(
-      `${this.aiServiceUrl}/stt`,
-      formData,
-      { timeout: 120000 },
-    );
-
-    return data;
-  }
-
-  /** Saves the signed-in user's voiceprint so only their voice is transcribed. */
-  @Post('voiceprint')
-  @UseInterceptors(FileInterceptor('audio'))
-  async enrollVoiceprint(
-    @UploadedFile() file: Express.Multer.File,
-    @Request() req: { user: { id: string } },
-  ) {
-    if (!file) return { ok: false, error: 'لم يتم إرسال ملف صوتي' };
-    const { data } = await axios.post(
-      `${this.aiServiceUrl}/voiceprint`,
-      this.audioForm(file, req.user.id),
-      { timeout: 60000 },
-    );
-    return data;
-  }
-
-  @Get('voiceprint')
-  async voiceprintStatus(@Request() req: { user: { id: string } }) {
-    const { data } = await axios.get(
-      `${this.aiServiceUrl}/voiceprint/${req.user.id}`,
-      { timeout: 10000 },
-    );
-    return data;
-  }
-
-  @Delete('voiceprint')
-  async deleteVoiceprint(@Request() req: { user: { id: string } }) {
-    const { data } = await axios.delete(
-      `${this.aiServiceUrl}/voiceprint/${req.user.id}`,
-      { timeout: 10000 },
-    );
-    return data;
-  }
-
-  private audioForm(file: Express.Multer.File, speakerId: string) {
-    const formData = new FormData();
-    const blob = new Blob([new Uint8Array(file.buffer)], {
-      type: file.mimetype,
-    });
-    formData.append('file', blob, file.originalname || 'audio.wav');
-    formData.append('speaker_id', speakerId);
-    return formData;
+    if (!file?.buffer?.length) throw new BadRequestException('لم يتم إرسال ملف صوتي');
+    return this.audio.transcribe(file, req.user.id);
   }
 
   @Post('text-to-speech')
   async textToSpeech(@Body() dto: TtsDto, @Res({ passthrough: true }) res: Response) {
-    const { data, headers } = await axios.post(
-      `${this.aiServiceUrl}/tts`,
-      { text: dto.text, voice: dto.voice },
-      { responseType: 'arraybuffer', timeout: 60000 },
-    );
-
+    const mp3 = await this.audio.speak(dto.text, dto.speed);
     res.set({
-      'Content-Type': headers['content-type'] ?? 'audio/mpeg',
+      'Content-Type': 'audio/mpeg',
       'Content-Disposition': 'inline; filename="speech.mp3"',
     });
+    return new StreamableFile(mp3);
+  }
 
-    return new StreamableFile(Buffer.from(data));
+  /** Saves the signed-in user's voiceprint so only their voice is transcribed. */
+  @Post('voiceprint')
+  @UseInterceptors(audioUpload)
+  enrollVoiceprint(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() dto: EnrollDto,
+    @Request() req: { user: { id: string } },
+  ) {
+    if (!file?.buffer?.length) throw new BadRequestException('لم يتم إرسال ملف صوتي');
+    return this.audio.enroll(req.user.id, file.buffer, dto, dto.newPin);
+  }
+
+  @Get('voiceprint')
+  voiceprintStatus(@Request() req: { user: { id: string } }) {
+    return this.audio.voiceprintStatus(req.user.id);
+  }
+
+  /** Checks the lock code before the app starts a new recording. */
+  @Post('voiceprint/unlock')
+  unlockVoiceprint(
+    @Body() dto: UnlockDto,
+    @Request() req: { user: { id: string } },
+  ) {
+    return this.audio.unlockVoiceprint(req.user.id, dto);
+  }
+
+  /** POST, not DELETE: it carries the lock code in its body. */
+  @Post('voiceprint/delete')
+  deleteVoiceprint(
+    @Body() dto: UnlockDto,
+    @Request() req: { user: { id: string } },
+  ) {
+    return this.audio.deleteVoiceprint(req.user.id, dto);
   }
 
   @Get('health')
-  async health() {
-    try {
-      const { data } = await axios.get(`${this.aiServiceUrl}/health`, {
-        timeout: 5000,
-      });
-      return data;
-    } catch {
-      return { ok: false, error: 'AI voice service unavailable' };
-    }
+  health() {
+    return { ok: true, provider: 'openai' };
   }
 }

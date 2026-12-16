@@ -1,90 +1,67 @@
 # مساعد ذكي صوتي لتمكين ذوي الإعاقة الحركية — نظام محاسبة
 
-مشروع تخرج: مساعد ذكي يعتمد على **Qwen/Llama** (عبر Ollama) و**Whisper** للصوت، لإدارة نظام محاسبة (عملاء، فواتير، منتجات) بالأوامر الصوتية والنصية باللغة العربية.
+مشروع تخرج: مساعد ذكي يعتمد على **OpenAI** (المحادثة، تحويل الكلام إلى نص، والصوت) لإدارة نظام محاسبة (عملاء، فواتير، منتجات) بالأوامر الصوتية والنصية باللغة العربية. لا يعمل أي نموذج ذكاء اصطناعي محلياً.
 
 ## المعمارية
 
 ```
 Flutter App (صوت/نص)
        ↓
-NestJS Backend (Auth, CRUD, AI Agent)
-       ↓                    ↓
-PostgreSQL              Ollama (Qwen2.5)
-       ↑
-Python AI Service (Whisper STT + Edge TTS)
+NestJS Backend (Auth, CRUD, AI Agent)  ──→  OpenAI
+       ↓                                     • gpt-4.1-mini: فهم الأوامر واستدعاء الأدوات
+PostgreSQL                                   • gpt-transcribe: تحويل الكلام إلى نص
+                                             • gpt-4o-mini-tts: قراءة الردود بصوت
+                                             • gpt-4o-transcribe-diarize: بصمة الصوت
 ```
 
-## المتطلبات
-
-| الأداة | الإصدار |
-|--------|---------|
-| Node.js | 18+ |
-| Python | 3.10+ |
-| Flutter | 3.x |
-| PostgreSQL | 14+ |
-| Ollama | latest |
-
-## التثبيت السريع (Windows)
-
-### 1. PostgreSQL
-
-ثبّت PostgreSQL من [postgresql.org](https://www.postgresql.org/download/windows/) أو شغّل Docker:
+## التشغيل على السيرفر (الإنتاج)
 
 ```bash
-docker compose up -d
+# على السيرفر
+cd /opt/ai-accessibility/deploy
+cp .env.example .env      # ثم عبّئ المفتاح وكلمات السر
+docker compose up -d --build
+docker compose exec api node dist/prisma/seed.js   # بيانات تجريبية، مرة واحدة
 ```
 
-أنشئ قاعدة البيانات `ai_accessibility` إذا لم تستخدم Docker.
+الـ API وقاعدة بياناته معزولان في حاويتين خاصتين. التحديث: ارفع مجلدي `backend` و`deploy` ثم أعد `docker compose up -d --build` (الترحيلات تُطبَّق تلقائياً عند التشغيل).
 
-### 2. Ollama + نموذج Qwen
-
-```bash
-# ثبّت Ollama من https://ollama.com
-ollama pull qwen2.5:7b
-ollama serve
-```
-
-### 3. Backend (NestJS)
-
-```bash
-cd backend
-copy .env.example .env
-npm install
-npx prisma generate
-npx prisma migrate dev --name init
-npm run prisma:seed
-npm run start:dev
-```
-
-يعمل على: `http://localhost:3000/api`
-
-### 4. AI Voice Service (Python)
-
-```bash
-cd ai-service
-setup.bat
-start.bat
-```
-
-يعمل على: `http://localhost:8000`
-
-### 5. تطبيق Flutter
+عنوان السيرفر مثبّت داخل التطبيق في `mobile/lib/config/api_config.dart` ولا يمكن تغييره من الواجهة. لتغيير السيرفر عدّل هذا الملف ثم أعد البناء:
 
 ```bash
 cd mobile
-flutter pub get
-flutter run
+flutter build apk --release
 ```
 
-> **Android Emulator:** يستخدم `10.0.2.2:3000` تلقائياً  
-> **Windows Desktop:** يستخدم `localhost:3000`
+## التشغيل المحلي (للتطوير)
+
+| الأداة | الإصدار |
+|--------|---------|
+| Node.js | 20+ |
+| Flutter | 3.x |
+| PostgreSQL | 14+ (أو `docker compose up -d`) |
+| مفتاح OpenAI | في `backend/.env` |
+
+```bash
+cd backend
+copy .env.example .env    # ضع OPENAI_API_KEY
+npm install
+npx prisma migrate dev
+npm run prisma:seed
+npm run start:dev         # http://localhost:3000/api
+
+cd ../mobile
+flutter run               # يتصل بسيرفر الإنتاج المثبّت في api_config.dart
+```
+
+> **Windows:** إضافة `flutter_tts` تحتاج `nuget.exe` في `%LOCALAPPDATA%\nuget\` (السكربت `start-all.bat` يضيفه للـ PATH).
 
 ## حسابات تجريبية
 
 | الدور | البريد | كلمة المرور |
 |-------|--------|-------------|
-| مدير | admin@accounting.local | admin123 |
-| مستخدم | user@accounting.local | user123 |
+| مدير | admin@accounting.local | admin123 محلياً، و`SEED_ADMIN_PASSWORD` على السيرفر |
+| مستخدم | user@accounting.local | user123 محلياً، و`SEED_USER_PASSWORD` على السيرفر |
 
 ## أمثلة أوامر
 
@@ -112,19 +89,19 @@ flutter run
 | الحساب | ادخل · ادخل كمستخدم · سجل خروج (مع تأكيد صوتي نعم/لا) |
 | أخرى | حدّث البيانات · تقرير PDF للفواتير المعلقة · عرض تجريبي · كم الساعة · شو التاريخ |
 
-- أي طلب آخر يذهب للمساعد الذكي (Ollama)، وتنتقل الشاشة تلقائياً للقسم المناسب (عملاء / منتجات / فواتير).
+- أي طلب آخر يذهب للمساعد الذكي (OpenAI)، وتنتقل الشاشة تلقائياً للقسم المناسب (عملاء / منتجات / فواتير).
 - **لوحة المفاتيح ومفتاح واحد (Switch Access):** `Space` أو `F2` للتحدث/الإيقاف، `F1` لفتح المساعد، `Esc` للتصغير.
 - **لا يعلق أبداً:** لمس الدائرة أو زر «إيقاف وتسجيل جديد» أو قول «الغي» يوقف الكلام والطلب الجاري ويفتح تسجيلاً جديداً. الميكروفون يبقى مفتوحاً أثناء انتظار الرد، فأي جملة جديدة تحل محل الطلب القديم، ولكل طلب مهلة زمنية.
 - **إخفاء مربع النص:** زر ✕ على المربع، أو قول «اخفي المربع»، أو من الإعدادات.
 
 ### التركيز على صوت واحد
 
-خدمة الصوت تستخدم نموذج بصمة صوت (NVIDIA TitaNet عبر sherpa-onnx) مع Silero VAD قبل Whisper:
+- **بدون بصمة:** تفريغ عادي بنموذج `gpt-transcribe` مع كلمات التطبيق وأسماء العملاء والمنتجات لتحسين الدقة.
+- **مع بصمة** (الإعدادات ← «سجّل بصمتي» أو قول «سجل بصمة صوتي»): يُرسل مقطع صوت المستخدم إلى OpenAI كـ«متكلم معروف»، فيُفرَّغ كلامه فقط ويُتجاهل أي صوت آخر.
+- البصمة (مقطع WAV من 2 إلى 10 ثوانٍ) تُحفظ في جدول `VoicePrint` في قاعدة البيانات، وهي بيانات حيوية حساسة.
+- أبطأ من التفريغ العادي (نحو 4 إلى 7 ثوانٍ لكل جملة).
 
-- **بدون بصمة:** تُبقي المتكلم الأساسي في التسجيل وتكتم الأصوات الأخرى.
-- **مع بصمة** (الإعدادات ← «سجّل بصمتي» أو قول «سجل بصمة صوتي»): تُبقي صوت المستخدم فقط، وتتجاهل أي تسجيل لا يطابقه.
-- البصمات تُحفظ في `ai-service/voiceprints/` وهي بيانات حيوية حساسة لا تُرفع إلى git.
-- الحد المعروف: يفصل الأصوات المتعاقبة، ولا يفصل شخصين يتكلمان في اللحظة نفسها.
+> **مواعيد OpenAI المعلنة:** نماذج `/v1/audio/speech` (ومنها `gpt-4o-mini-tts`) تتوقف في 6 كانون الثاني 2027، ونموذج البصمة `gpt-4o-transcribe-diarize` في 26 شباط 2027. عند فشل صوت OpenAI يعود التطبيق على الهاتف لصوت الجهاز، وعند فشل البصمة يعود للتفريغ العادي.
 
 ### صفحة العميل وتعديل الفواتير
 
@@ -152,10 +129,10 @@ flutter run
 
 ```
 AIAccessibilityAssistant/
-├── backend/          # NestJS + Prisma + AI Agent
-├── ai-service/       # Python: Whisper + Edge TTS
+├── backend/          # NestJS + Prisma + AI Agent (OpenAI)
+├── deploy/           # Docker Compose للسيرفر
 ├── mobile/           # Flutter App
-├── docker-compose.yml
+├── docker-compose.yml  # PostgreSQL للتطوير المحلي
 └── README.md
 ```
 
@@ -166,19 +143,18 @@ AIAccessibilityAssistant/
 | Mobile | Flutter |
 | Backend | NestJS |
 | Database | PostgreSQL + Prisma |
-| LLM | Ollama (Qwen2.5) |
+| LLM | OpenAI gpt-4.1-mini |
 | AI Integration | Function Calling + Schema Context |
-| STT | faster-whisper |
-| TTS | edge-tts (Arabic) |
+| STT | OpenAI gpt-transcribe |
+| TTS | OpenAI gpt-4o-mini-tts |
 | Auth | JWT + RBAC |
+| Deploy | Docker Compose |
 
 ## استكشاف الأخطاء
 
-**Ollama غير متصل:** تأكد من `ollama serve` و `ollama pull qwen2.5:7b`
+**المساعد لا يرد:** تحقق من `OPENAI_API_KEY` ورصيد الحساب، ومن `docker compose logs api` على السيرفر
 
-**Whisper بطيء:** النموذج `base` مناسب للتطوir. للدقة الأعلى غيّر إلى `small` في `ai-service/.env`
-
-**Flutter لا يتصل:** تحقق من عنوان API في `mobile/lib/config/api_config.dart`
+**Flutter لا يتصل:** تحقق أن السيرفر يعمل (`docker compose ps` في `/opt/ai-accessibility/deploy`)، والعنوان في `mobile/lib/config/api_config.dart`
 
 **PostgreSQL:** تحقق من `DATABASE_URL` في `backend/.env`
 

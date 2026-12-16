@@ -19,8 +19,8 @@
         <mxCell id="db" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#FFEBEE;strokeColor=#C62828;fontSize=12;fontStyle=1;" value="PostgreSQL&#xa;+ Prisma&#xa;&#xa;بيانات المحاسبة" vertex="1">
           <mxGeometry height="110" width="150" x="780" y="185" as="geometry" />
         </mxCell>
-        <mxCell id="ai" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2FD;strokeColor=#1565C0;fontSize=12;fontStyle=1;" value="Python AI Service&#xa;:8000&#xa;&#xa;Whisper STT" vertex="1">
-          <mxGeometry height="100" width="160" x="350" y="420" as="geometry" />
+        <mxCell id="ai" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2FD;strokeColor=#1565C0;fontSize=12;fontStyle=1;" value="Python AI Service&#xa;:8000&#xa;&#xa;Whisper STT · Edge TTS&#xa;بصمة الصوت (TitaNet)" vertex="1">
+          <mxGeometry height="110" width="180" x="340" y="420" as="geometry" />
         </mxCell>
         <mxCell id="ollama" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F3E5F5;strokeColor=#7B1FA2;fontSize=12;fontStyle=1;" value="Ollama&#xa;:11434&#xa;&#xa;Qwen2.5&#xa;Function Calling" vertex="1">
           <mxGeometry height="100" width="160" x="580" y="420" as="geometry" />
@@ -57,7 +57,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e4l" connectable="0" parent="e4" style="edgeLabel;html=1;fontSize=11;backgroundColor=#ffffff;" value="STT فقط" vertex="1">
+        <mxCell id="e4l" connectable="0" parent="e4" style="edgeLabel;html=1;fontSize=11;backgroundColor=#ffffff;" value="STT · TTS · بصمة" vertex="1">
           <mxGeometry relative="1" x="-0.2" as="geometry">
             <mxPoint x="-20" as="offset" />
           </mxGeometry>
@@ -75,7 +75,7 @@
             <mxPoint x="20" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=center;fontSize=11;fontColor=#555555;" value="ملاحظة: Flutter يتصل فقط بالـ Backend. القراءة الصوتية على الجهاز (flutter_tts)." vertex="1">
+        <mxCell id="note" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=center;fontSize=11;fontColor=#555555;" value="ملاحظة: Flutter يتصل فقط بالـ Backend. القراءة الصوتية: flutter_tts على أندرويد، وEdge TTS عبر الخادم على ويندوز. أوامر التنقل تُفهم محلياً في التطبيق دون الخادم." vertex="1">
           <mxGeometry height="30" width="700" x="250" y="560" as="geometry" />
         </mxCell>
       </root>
@@ -92,7 +92,7 @@
         <mxCell id="s1" value="1&#xa;تسجيل صوت&#xa;أو كتابة نص" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2FD;strokeColor=#1565C0;fontSize=12;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="40" y="160" width="130" height="90" as="geometry" />
         </mxCell>
-        <mxCell id="s2" value="2&#xa;STT&#xa;Whisper" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF8E1;strokeColor=#F9A825;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="s2" value="2&#xa;STT&#xa;Whisper + تركيز&#xa;على المتكلم" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF8E1;strokeColor=#F9A825;fontSize=12;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="230" y="160" width="130" height="90" as="geometry" />
         </mxCell>
         <mxCell id="s3" value="3&#xa;AI Agent&#xa;Ollama" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F3E5F5;strokeColor=#7B1FA2;fontSize=12;fontStyle=1;" vertex="1" parent="1">
@@ -122,7 +122,7 @@
         <mxCell id="f5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;endArrow=block;endFill=1;strokeColor=#333333;" edge="1" parent="1" source="s5" target="s6">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="fnote" value="مثال: «اعرض فواتير محمد الأحمد» → STT → اختيار أداة get_customer_invoices → استعلام DB → رد عربي → TTS على الجهاز" style="text;html=1;align=center;fontSize=12;fontColor=#555555;" vertex="1" parent="1">
+        <mxCell id="fnote" value="مثال: «اعرض فواتير محمد الأحمد» → STT → اختيار أداة get_customer_invoices → استعلام DB → رد عربي → قراءة صوتية. أوامر التحكم (افتح العملاء، انزل، اسكت) تُنفَّذ في التطبيق مباشرة دون الخطوات 2–5 ما عدا STT." style="text;html=1;align=center;fontSize=12;fontColor=#555555;" vertex="1" parent="1">
           <mxGeometry x="200" y="320" width="900" height="40" as="geometry" />
         </mxCell>
       </root>
@@ -327,7 +327,7 @@
         <mxCell id="lb" value="NestJS" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#E8F5E9;strokeColor=#2E7D32;size=36;fontSize=11;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="430" y="70" width="90" height="720" as="geometry" />
         </mxCell>
-        <mxCell id="lv" value="Whisper&#xa;STT" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#E3F2FD;strokeColor=#1565C0;size=36;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="lv" value="Python AI&#xa;Whisper" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#E3F2FD;strokeColor=#1565C0;size=36;fontSize=11;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="610" y="70" width="90" height="720" as="geometry" />
         </mxCell>
         <mxCell id="lo" value="Ollama" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#F3E5F5;strokeColor=#7B1FA2;size=36;fontSize=11;fontStyle=1;" vertex="1" parent="1">
@@ -396,7 +396,7 @@
             <mxPoint x="475" y="545" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="m11" value="11. تلخيص الرد" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;strokeWidth=1.5;fontSize=11;" edge="1" parent="1">
+        <mxCell id="m11" value="11. (احتياطي) تلخيص الرد إن لم يوجد قالب" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;strokeWidth=1.5;fontSize=11;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="475" y="590" as="sourcePoint" />
             <mxPoint x="835" y="590" as="targetPoint" />
@@ -414,7 +414,7 @@
             <mxPoint x="285" y="675" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="m14" value="14. عرض + flutter_tts" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;endFill=0;strokeWidth=1.5;fontSize=11;" edge="1" parent="1">
+        <mxCell id="m14" value="14. عرض + قراءة صوتية" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;endFill=0;strokeWidth=1.5;fontSize=11;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="285" y="730" as="sourcePoint" />
             <mxPoint x="115" y="730" as="targetPoint" />
@@ -497,8 +497,35 @@
         <mxCell id="uc_audit" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ECEFF1;strokeColor=#546E7A;fontSize=11;" value="عرض سجل العمليات" vertex="1">
           <mxGeometry height="50" width="200" x="1000" y="700" as="geometry" />
         </mxCell>
-        <mxCell id="uc_edit" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFEBEE;strokeColor=#C62828;fontSize=11;" value="تعديل أو حذف بيانات" vertex="1">
+        <mxCell id="uc_edit" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFEBEE;strokeColor=#C62828;fontSize=11;" value="تعديل الفواتير والبيانات أو حذفها" vertex="1">
           <mxGeometry height="50" width="200" x="1000" y="780" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_nav" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFF8E1;strokeColor=#F9A825;fontSize=11;" value="التحكم بالتطبيق بالصوت&#xa;(تنقل، تمرير، فلترة)" vertex="1">
+          <mxGeometry height="60" width="170" x="225" y="315" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_account" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E0F2F1;strokeColor=#146B64;fontSize=11;" value="صفحة العميل&#xa;وكشف الحساب" vertex="1">
+          <mxGeometry height="55" width="160" x="230" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_insights" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E0F2F1;strokeColor=#146B64;fontSize=11;" value="عرض التحليلات" vertex="1">
+          <mxGeometry height="50" width="160" x="230" y="550" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_voiceprint" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#F3E5F5;strokeColor=#7B1FA2;fontSize=11;" value="تسجيل بصمة الصوت" vertex="1">
+          <mxGeometry height="55" width="160" x="230" y="710" as="geometry" />
+        </mxCell>
+        <mxCell id="ua5" edge="1" parent="1" source="actor_u" style="endArrow=none;html=1;strokeWidth=1.5;strokeColor=#333333;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="uc_account">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ua6" edge="1" parent="1" source="actor_u" style="endArrow=none;html=1;strokeWidth=1.5;strokeColor=#333333;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="uc_insights">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ua7" edge="1" parent="1" source="actor_u" style="endArrow=none;html=1;strokeWidth=1.5;strokeColor=#333333;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="uc_voiceprint">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ext5" edge="1" parent="1" source="uc_nav" style="endArrow=open;html=1;dashed=1;dashPattern=8 4;strokeWidth=1.5;strokeColor=#F9A825;fontSize=11;fontColor=#F9A825;rounded=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="uc_voice" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="inc5" edge="1" parent="1" source="uc_voiceprint" style="endArrow=open;html=1;dashed=1;dashPattern=8 4;strokeWidth=1.5;strokeColor=#7B1FA2;fontSize=11;fontColor=#7B1FA2;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;" target="uc_stt" value="&amp;lt;&amp;lt;include&amp;gt;&amp;gt;">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="ua1" edge="1" parent="1" source="actor_u" style="endArrow=none;html=1;strokeWidth=1.5;strokeColor=#333333;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="uc_login">
           <mxGeometry relative="1" as="geometry" />
@@ -574,10 +601,10 @@
         <mxCell id="n2a" value="NestJS Backend&#xa;:3000/api" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#2E7D32;fontSize=12;fontStyle=1;" vertex="1" parent="n2">
           <mxGeometry x="170" y="50" width="180" height="70" as="geometry" />
         </mxCell>
-        <mxCell id="n2b" value="AI Service (FastAPI)&#xa;Whisper :8000" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1565C0;fontSize=12;" vertex="1" parent="n2">
+        <mxCell id="n2b" value="AI Service (FastAPI) :8000&#xa;Whisper · Edge TTS · TitaNet" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1565C0;fontSize=12;" vertex="1" parent="n2">
           <mxGeometry x="40" y="180" width="180" height="70" as="geometry" />
         </mxCell>
-        <mxCell id="n2c" value="Ollama&#xa;Qwen2.5 :11434" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1BEE7;strokeColor=#7B1FA2;fontSize=12;" vertex="1" parent="n2">
+        <mxCell id="n2c" value="Ollama :11434&#xa;Qwen2.5 7B (GPU عبر Vulkan)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1BEE7;strokeColor=#7B1FA2;fontSize=12;" vertex="1" parent="n2">
           <mxGeometry x="300" y="180" width="180" height="70" as="geometry" />
         </mxCell>
         <mxCell id="n2d" value="PostgreSQL&#xa;:5432" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#FFCDD2;strokeColor=#C62828;fontSize=12;" vertex="1" parent="n2">

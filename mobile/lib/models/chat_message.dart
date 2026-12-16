@@ -92,7 +92,8 @@ class ChatMessage {
       'update_invoice_notes': 'ملاحظة فاتورة',
     };
     final source = switch (intent) {
-      'ollama' => 'النموذج',
+      'openai' => 'OpenAI',
+      'ollama' => 'OpenAI',
       'direct' || 'loose' => 'مطابقة احتياط',
       _ => null,
     };

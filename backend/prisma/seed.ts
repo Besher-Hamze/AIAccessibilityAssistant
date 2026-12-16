@@ -6,8 +6,9 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Seeding Syrian accounting data...');
 
-  const adminPassword = await bcrypt.hash('admin123', 10);
-  const userPassword = await bcrypt.hash('user123', 10);
+  // A public server must not keep the demo passwords: set these in its .env.
+  const adminPassword = await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD || 'admin123', 10);
+  const userPassword = await bcrypt.hash(process.env.SEED_USER_PASSWORD || 'user123', 10);
 
   await prisma.user.upsert({
     where: { email: 'admin@accounting.local' },
@@ -341,8 +342,9 @@ async function main() {
   }
 
   console.log('✅ Seed completed (Syria / SYP)');
-  console.log('   Admin: admin@accounting.local / admin123');
-  console.log('   User:  user@accounting.local / user123');
+  const shown = (env: string | undefined, demo: string) => (env ? '(from .env)' : demo);
+  console.log(`   Admin: admin@accounting.local / ${shown(process.env.SEED_ADMIN_PASSWORD, 'admin123')}`);
+  console.log(`   User:  user@accounting.local / ${shown(process.env.SEED_USER_PASSWORD, 'user123')}`);
   console.log(
     `   Customers: ${customers.length}, Products: ${products.length}, Invoices: ${invoices.length}`,
   );

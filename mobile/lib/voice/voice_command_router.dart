@@ -210,8 +210,10 @@ class VoiceCommandRouter {
     (VoiceActionType.readScreen, _n([
       'اقرأ الشاشة', 'اقرالي الشاشة', 'شو في بالشاشة', 'شو في عالشاشة', 'شو في على الشاشة',
       'شو عالشاشة', 'شو على الشاشة', 'وين أنا',
-      'اقرأ الصفحة', 'شو في هون', 'اقرالي', 'ماذا يوجد على الشاشة', 'أين أنا',
+      'اقرأ الصفحة', 'شو في هون', 'ماذا يوجد على الشاشة', 'أين أنا',
     ]), 5),
+    // Alone only: "اقرالي فاتورة محمد" asks for that invoice, not the screen.
+    (VoiceActionType.readScreen, _n(['اقرالي', 'اقرأ']), 1),
     (VoiceActionType.scrollTop, _n([
       'لأول الصفحة', 'لراس الصفحة', 'أول الصفحة', 'لفوق خالص', 'للأعلى تماما',
     ]), 4),
@@ -344,14 +346,56 @@ class VoiceCommandRouter {
     return null;
   }
 
+  static final Map<String, AppDestination> _sectionNames = {
+    for (final w in _n(['اعدادات'])) w: AppDestination.settings,
+    for (final w in _n(['منتجات'])) w: AppDestination.products,
+    for (final w in _n(['فواتير'])) w: AppDestination.invoices,
+    for (final w in _n(['تحليلات'])) w: AppDestination.insights,
+    for (final w in _n(['رئيسية'])) w: AppDestination.home,
+    for (final w in _n(['مستخدمين'])) w: AppDestination.users,
+  };
+
+  /// A section name misheard by one letter: "الاغدادات" → الإعدادات.
+  static AppDestination? _misheardDestination(String word) {
+    for (final prefix in const ['عال', 'بال', 'لل', 'ال', 'ع', 'ل', 'ب', '']) {
+      if (!word.startsWith(prefix)) continue;
+      final bare = word.substring(prefix.length);
+      if (bare.length < 5) continue;
+      for (final e in _sectionNames.entries) {
+        if (_oneEditApart(bare, e.key)) return e.value;
+      }
+    }
+    return null;
+  }
+
+  static bool _oneEditApart(String a, String b) {
+    if ((a.length - b.length).abs() > 1) return false;
+    var i = 0;
+    while (i < a.length && i < b.length && a[i] == b[i]) {
+      i++;
+    }
+    final sameLength = a.length == b.length;
+    final restA = a.substring(i + (sameLength || a.length > b.length ? 1 : 0).clamp(0, a.length - i));
+    final restB = b.substring(i + (sameLength || b.length > a.length ? 1 : 0).clamp(0, b.length - i));
+    return restA == restB;
+  }
+
+  /// "اقرالي فاتورة محمد", "احكيلي اسم العميل": must be read aloud even when
+  /// automatic reading is switched off.
+  static bool isReadRequest(String normalized) => RegExp(
+        r'(^|\s)و?(اقرا|اقري|تقرا|تقرالي|قرالي|قرا|احكيلي|سمعني|اسمعني|خبرني)',
+      ).hasMatch(normalized);
+
   /// Tolerant navigation: one section word plus only verbs/glue/1-letter noise.
   static AppDestination? _fuzzyDestination(String text) {
     final words = text.split(' ').where((w) => w.isNotEmpty).toList();
     if (words.isEmpty || words.length > 5) return null;
     AppDestination? found;
     final rest = <String>[];
+    final goes = words.any(_isNavVerb);
     for (final w in words) {
-      final d = _stemDestination(w);
+      final d = _stemDestination(w) ??
+          (goes && !_isNavVerb(w) ? _misheardDestination(w) : null);
       if (d == null) {
         rest.add(w);
       } else if (found != null && found != d) {
@@ -361,7 +405,12 @@ class VoiceCommandRouter {
       }
     }
     if (found == null) return null;
-    final onlyGlue = rest.every((w) => _isNavVerb(w) || _isGlue(w) || w.length <= 1);
+    final onlyGlue = rest.every((w) =>
+        _isNavVerb(w) ||
+        _isGlue(w) ||
+        w.length <= 1 ||
+        // "روح أصفحة الإعدادات", "روح عا الفواتير"
+        (goes && (w.contains('صفح') || w.contains('شاش') || w.length == 2)));
     return onlyGlue ? found : null;
   }
 

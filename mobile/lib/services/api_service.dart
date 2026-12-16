@@ -12,22 +12,53 @@ import '../models/product.dart';
 /// never in a request that waits forever.
 class _TimeoutClient extends http.BaseClient {
   final Duration timeout;
+  final void Function(http.BaseRequest, http.StreamedResponse)? onResponse;
   final http.Client _inner = http.Client();
 
-  _TimeoutClient(this.timeout);
+  _TimeoutClient(this.timeout, {this.onResponse});
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) =>
-      _inner.send(request).timeout(timeout);
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final response = await _inner.send(request).timeout(timeout);
+    onResponse?.call(request, response);
+    return response;
+  }
 
   @override
   void close() => _inner.close();
 }
 
+/// Opens the voiceprint lock: its code, or the account password.
+class VoiceprintSecret {
+  final String? pin;
+  final String? password;
+
+  const VoiceprintSecret({this.pin, this.password});
+
+  Map<String, String> toJson() => {
+        if (pin != null) 'pin': pin!,
+        if (password != null) 'password': password!,
+      };
+}
+
 class ApiService {
-  final http.Client _http = _TimeoutClient(const Duration(seconds: 45));
+  late final http.Client _http =
+      _TimeoutClient(const Duration(seconds: 45), onResponse: _watchAuth);
   http.Client? _chatClient;
   String? _token;
+
+  /// Called when the server rejects the saved session (expired token, or one
+  /// issued by another server), so the app can return to the login screen
+  /// instead of failing every request.
+  void Function()? onUnauthorized;
+
+  void _watchAuth(http.BaseRequest request, http.StreamedResponse response) {
+    if (response.statusCode == 401 &&
+        request.headers.containsKey('Authorization') &&
+        !request.url.path.endsWith('/auth/login')) {
+      onUnauthorized?.call();
+    }
+  }
 
   void setToken(String? token) => _token = token;
 
@@ -95,10 +126,10 @@ class ApiService {
     return _decode(response) as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> chat(String message, {String? model}) async {
+  Future<Map<String, dynamic>> chat(String message) async {
     // Its own client so that closing it (cancelChat) drops just this request,
     // which also stops the model on the server.
-    final client = _TimeoutClient(const Duration(seconds: 90));
+    final client = _TimeoutClient(const Duration(seconds: 90), onResponse: _watchAuth);
     _chatClient = client;
     try {
       final response = await client.post(
@@ -107,7 +138,6 @@ class ApiService {
         body: jsonEncode({
           'message': message,
           'speak': true,
-          if (model != null && model.isNotEmpty) 'model': model,
         }),
       );
       return _decode(response) as Map<String, dynamic>;
@@ -120,10 +150,6 @@ class ApiService {
   void cancelChat() {
     _chatClient?.close();
     _chatClient = null;
-  }
-
-  Future<Map<String, dynamic>> getAiModels() async {
-    return await _get('/ai/models') as Map<String, dynamic>;
   }
 
   Future<List<dynamic>> getChatHistory() async {
@@ -155,11 +181,19 @@ class ApiService {
     return _decode(response) as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> enrollVoiceprint(File audioFile) async {
+  Future<Map<String, dynamic>> enrollVoiceprint(
+    File audioFile, {
+    VoiceprintSecret? secret,
+    String? newPin,
+  }) async {
     final request = http.MultipartRequest(
       'POST',
       Uri.parse('${ApiConfig.baseUrl}/voice/voiceprint'),
     );
+    request.fields.addAll({
+      ...?secret?.toJson(),
+      if (newPin != null) 'newPin': newPin,
+    });
     if (_token != null) {
       request.headers['Authorization'] = 'Bearer $_token';
     }
@@ -175,13 +209,19 @@ class ApiService {
     return await _get('/voice/voiceprint') as Map<String, dynamic>;
   }
 
-  Future<void> deleteVoiceprint() => _delete('/voice/voiceprint');
+  /// Throws with the server's reason when the code is wrong.
+  Future<void> unlockVoiceprint(VoiceprintSecret secret) =>
+      _post('/voice/voiceprint/unlock', secret.toJson());
 
-  Future<List<int>> textToSpeech(String text) async {
+  Future<void> deleteVoiceprint(VoiceprintSecret secret) =>
+      _post('/voice/voiceprint/delete', secret.toJson());
+
+  /// The OpenAI voice as MP3. [speed]: 1 is normal.
+  Future<List<int>> textToSpeech(String text, {double speed = 1}) async {
     final response = await _http.post(
       Uri.parse('${ApiConfig.baseUrl}/voice/text-to-speech'),
       headers: _headers,
-      body: jsonEncode({'text': text}),
+      body: jsonEncode({'text': text, 'speed': speed}),
     );
     if (response.statusCode >= 400) {
       throw Exception('فشل تحويل النص إلى صوت');

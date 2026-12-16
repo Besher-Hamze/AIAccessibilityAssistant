@@ -13,7 +13,7 @@ import { IsBoolean, IsOptional, IsString, MinLength } from 'class-validator';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AiAgentService } from './ai-agent.service';
-import { OllamaService } from './ollama.service';
+import { OpenAiService } from './openai.service';
 
 class ChatDto {
   @IsString()
@@ -34,7 +34,7 @@ class ChatDto {
 export class AiController {
   constructor(
     private aiAgent: AiAgentService,
-    private ollama: OllamaService,
+    private openai: OpenAiService,
   ) {}
 
   @Post('chat')
@@ -71,11 +71,11 @@ export class AiController {
 
   @Get('models')
   async models() {
-    return this.ollama.listModels();
+    return this.openai.listModels();
   }
 
   @Get('health')
   async health() {
-    return this.ollama.checkHealth();
+    return this.openai.checkHealth();
   }
 }

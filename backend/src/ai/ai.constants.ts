@@ -295,6 +295,35 @@ export const AI_TOOLS: AiToolDef[] = [
   {
     type: 'function',
     function: {
+      name: 'open_screen',
+      description:
+        'فتح شاشة في التطبيق عندما يطلب المستخدم الذهاب إليها فقط، لا عندما يسأل عن بياناتها',
+      parameters: {
+        type: 'object',
+        properties: {
+          screen: {
+            type: 'string',
+            enum: [
+              'home',
+              'customers',
+              'products',
+              'invoices',
+              'settings',
+              'insights',
+              'help',
+              'users',
+              'audit',
+              'newInvoice',
+            ],
+          },
+        },
+        required: ['screen'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'top_customers',
       description: 'أفضل العملاء حسب مبلغ المشتريات',
       parameters: {

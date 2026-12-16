@@ -1,10 +1,12 @@
 import {
+  ConflictException,
   Injectable,
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
 import { InvoiceStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { nameConflict, normalizeName } from './customer-name';
 import { CreateCustomerDto, UpdateCustomerDto } from './dto/customer.dto';
 
 @Injectable()
@@ -138,15 +140,33 @@ export class CustomersService {
     return this.getAccount(found.id);
   }
 
-  create(dto: CreateCustomerDto) {
-    return this.prisma.customer.create({ data: dto });
+  async create(dto: CreateCustomerDto) {
+    await this.assertNameIsFree(dto.name);
+    return this.prisma.customer.create({
+      data: { ...dto, name: dto.name.trim() },
+    });
+  }
+
+  private async assertNameIsFree(name: string, exceptId?: string) {
+    const others = await this.prisma.customer.findMany({
+      where: exceptId ? { id: { not: exceptId } } : undefined,
+      select: { name: true },
+    });
+    const conflict = nameConflict(
+      name,
+      others.map((c) => c.name),
+    );
+    if (conflict) throw new ConflictException(conflict);
   }
 
   async update(id: string, dto: UpdateCustomerDto, isAdmin: boolean) {
     if (!isAdmin) {
       throw new ForbiddenException('ليس لديك صلاحية التعديل');
     }
-    await this.findOne(id);
+    const current = await this.findOne(id);
+    if (dto.name && normalizeName(dto.name) !== normalizeName(current.name)) {
+      await this.assertNameIsFree(dto.name, id);
+    }
     return this.prisma.customer.update({ where: { id }, data: dto });
   }
 

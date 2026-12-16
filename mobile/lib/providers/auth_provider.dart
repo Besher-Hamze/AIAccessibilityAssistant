@@ -16,6 +16,17 @@ class AuthProvider extends ChangeNotifier {
   String? get error => _error;
   bool get isAuthenticated => _token != null;
 
+  AuthProvider() {
+    _api.onUnauthorized = _sessionRejected;
+  }
+
+  Future<void> _sessionRejected() async {
+    if (_token == null) return;
+    await logout();
+    _error = 'انتهت الجلسة. سجّل الدخول من جديد.';
+    notifyListeners();
+  }
+
   ApiService get apiService {
     _api.setToken(_token);
     return _api;

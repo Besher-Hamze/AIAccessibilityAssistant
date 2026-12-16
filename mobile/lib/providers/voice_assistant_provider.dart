@@ -16,6 +16,7 @@ import '../screens/help_screen.dart';
 import '../screens/insights_screen.dart';
 import '../screens/users_screen.dart';
 import '../models/customer.dart';
+import '../services/api_service.dart';
 import '../utils/report_pdf_helper.dart';
 import '../voice/arabic_text.dart';
 import '../voice/voice_command_router.dart';
@@ -37,7 +38,7 @@ class _PendingConfirmation {
 /// The hands-free voice brain of the app.
 ///
 /// Listens continuously (voice activity detection on mic amplitude),
-/// transcribes with Whisper, runs app-control commands locally and sends
+/// transcribes through the server (OpenAI), runs app-control commands locally and sends
 /// everything else to the AI agent. After a quiet period it sleeps and only
 /// reacts to the wake word ("يا مساعد").
 class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver {
@@ -111,6 +112,7 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
   bool _skipBackoff = false;
   bool _enrolling = false;
   bool _hasVoiceprint = false;
+  bool _voiceprintHasPin = false;
   bool _voiceprintAvailable = false;
   int _rejectedInARow = 0;
 
@@ -127,6 +129,10 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
   String? _queuedAudio;
   Completer<bool>? _captureResult;
   _PendingConfirmation? _pending;
+
+  /// Set while waiting for a spoken lock code. The next digits go only to it:
+  /// they are not shown, kept in the conversation or sent to the AI.
+  Future<void> Function(String digits)? _pendingPin;
   DateTime _lastActivity = DateTime.now();
   int _failures = 0;
 
@@ -141,6 +147,7 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
   }
 
   bool get hasVoiceprint => _hasVoiceprint;
+  bool get voiceprintHasPin => _voiceprintHasPin;
   bool get voiceprintAvailable => _voiceprintAvailable;
   bool get enrolling => _enrolling;
   bool get expanded => _expanded;
@@ -220,6 +227,7 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
     _cancelSignal = Completer<void>();
     if (!signal.isCompleted) signal.complete();
     _pending = null;
+    _pendingPin = null;
     _skipBackoff = true;
     _heard = null;
     _chat.cancelProcessing();
@@ -356,7 +364,6 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
     _pending = null;
     if (authed) {
       _chat.loadHistory();
-      _chat.loadModels();
       unawaited(refreshVoiceprintStatus());
     } else if (!firstCheck) {
       _chat.resetSession();
@@ -772,11 +779,28 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
     var holdsBusy = true;
     _lastActivity = DateTime.now();
     _hint = null;
-    _heard = text;
+    final pinHandler = _pendingPin;
+    _pendingPin = null;
+    _heard = pinHandler == null ? text : '••••';
     _announceListening = true;
     notifyListeners();
     try {
       final norm = ArabicText.normalize(text);
+
+      if (pinHandler != null) {
+        final digits = ArabicText.spokenDigits(text);
+        if (digits != null && digits.length >= 4 && digits.length <= 8) {
+          await pinHandler(digits);
+          return;
+        }
+        final other = VoiceCommandRouter.parse(norm);
+        if (other == null || digits != null) {
+          await _askPin('لم أفهم الرمز. قله رقماً رقماً، أو قل: الغي.', pinHandler);
+          return;
+        }
+        // Another command ("الغي", "ارجع"): forget the code and do that.
+        _heard = text;
+      }
 
       final pending = _pending;
       _pending = null;
@@ -825,6 +849,7 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
         speakerGender: speakerGender,
         speakerGenderAr: speakerGenderAr,
         confidence: confidence,
+        forceSpeak: VoiceCommandRouter.isReadRequest(norm),
         onReply: (tool, result, mutated) {
           if (turn != _turn) return;
           if (mutated) unawaited(_data.loadAll());
@@ -874,25 +899,89 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
     try {
       final status = await _chat.voiceprintStatus();
       _hasVoiceprint = status['enrolled'] == true;
+      _voiceprintHasPin = status['has_pin'] == true;
       _voiceprintAvailable = status['available'] == true;
       if (!_disposed) notifyListeners();
     } catch (_) {}
   }
 
-  /// From the settings button; a voice command goes through [_enrollFlow].
-  Future<void> enrollVoice() async {
+  Future<void> unlockVoiceprint(VoiceprintSecret secret) =>
+      _chat.unlockVoiceprint(secret);
+
+  Future<void> _askPin(String question, Future<void> Function(String) onDigits) async {
+    _pendingPin = onDigits;
+    _listenAfterSpeaking = true;
+    await _say(question, force: true);
+  }
+
+  /// "سجل بصمة صوتي", with the lock code said aloud.
+  Future<void> _enrollByVoice() async {
+    await refreshVoiceprintStatus();
+    if (_hasVoiceprint && !_voiceprintHasPin) {
+      await _say('بصمتك الحالية بلا رمز قفل. أعد تسجيلها من الإعدادات بكلمة مرور الحساب.', force: true);
+      return;
+    }
+    if (_hasVoiceprint) {
+      await _askPin('البصمة مقفلة. قل رمز القفل رقماً رقماً.', (pin) async {
+        final secret = VoiceprintSecret(pin: pin);
+        if (await _tryUnlock(() => _chat.unlockVoiceprint(secret))) {
+          await _enrollFlow(secret: secret);
+        }
+      });
+      return;
+    }
+    await _askPin('اختر رمز قفل من أربعة أرقام، وقله رقماً رقماً.', (first) async {
+      await _askPin('أعد قول الرمز للتأكيد.', (second) async {
+        if (first != second) {
+          await _say('الرمزان غير متطابقين. قل: سجل بصمة صوتي، لتبدأ من جديد.', force: true);
+          return;
+        }
+        await _enrollFlow(newPin: first);
+      });
+    });
+  }
+
+  Future<void> _deleteByVoice() async {
+    await refreshVoiceprintStatus();
+    if (!_hasVoiceprint) {
+      await _say('لا توجد بصمة مسجلة.', force: true);
+      return;
+    }
+    if (!_voiceprintHasPin) {
+      await _say('هذه البصمة بلا رمز قفل. احذفها من الإعدادات بكلمة مرور الحساب.', force: true);
+      return;
+    }
+    await _askPin('البصمة مقفلة. لحذفها قل رمز القفل رقماً رقماً.', (pin) async {
+      if (await _tryUnlock(() => deleteVoice(VoiceprintSecret(pin: pin)))) {
+        await _say('حذفت البصمة.', force: true);
+      }
+    });
+  }
+
+  Future<bool> _tryUnlock(Future<void> Function() work) async {
+    try {
+      await work();
+      return true;
+    } catch (e) {
+      await _say(e.toString().replaceAll('Exception: ', ''), force: true);
+      return false;
+    }
+  }
+
+  /// From the settings button; a voice command goes through [_enrollByVoice].
+  Future<void> enrollVoice({VoiceprintSecret? secret, String? newPin}) async {
     if (_busy || !_auth.isAuthenticated) return;
     _cancelCurrent();
     _busy = true;
     try {
-      await _enrollFlow();
+      await _enrollFlow(secret: secret, newPin: newPin);
     } finally {
       _busy = false;
       notifyListeners();
     }
   }
 
-  Future<void> _enrollFlow() async {
+  Future<void> _enrollFlow({VoiceprintSecret? secret, String? newPin}) async {
     _abortCapture();
     for (var i = 0; i < 30 && _capturing; i++) {
       await Future.delayed(const Duration(milliseconds: 100));
@@ -912,9 +1001,10 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
         await _say('لم أسمع شيئاً. حاول مرة أخرى من الإعدادات، أو قل: سجل بصمة صوتي.', force: true);
         return;
       }
-      final result = await _chat.enrollVoiceprint(path);
+      final result = await _chat.enrollVoiceprint(path, secret: secret, newPin: newPin);
       if (result['ok'] == true) {
         _hasVoiceprint = true;
+        _voiceprintHasPin = true;
         _rejectedInARow = 0;
         await _say('تم حفظ بصمة صوتك. سأستمع إليك أنت فقط من الآن.', force: true);
       } else {
@@ -931,15 +1021,26 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
     }
   }
 
-  Future<void> deleteVoice() async {
-    await _chat.deleteVoiceprint();
+  /// Throws with the server's reason when the lock code is wrong.
+  Future<void> deleteVoice(VoiceprintSecret secret) async {
+    await _chat.deleteVoiceprint(secret);
     _hasVoiceprint = false;
+    _voiceprintHasPin = false;
     notifyListeners();
   }
 
   /// Shows the matching screen behind the assistant after an AI answer.
   void _followTool(String? tool, dynamic result) {
     if (tool == null) return;
+    if (tool == 'open_screen' && result is Map) {
+      final d = AppDestination.values.asNameMap()['${result['screen']}'];
+      final adminOnly = d == AppDestination.users || d == AppDestination.audit;
+      if (d != null && (!adminOnly || _auth.user?.isAdmin == true)) {
+        collapse();
+        _goTo(d);
+      }
+      return;
+    }
     if (tool == 'get_customer_account' && result is Map) {
       final customer = result['customer'];
       if (customer is Map && customer['id'] != null) {
@@ -1039,11 +1140,10 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
           _ => 'كل الفواتير',
         };
         final list = _data.invoices;
-        final names = list.take(4).map((i) => i.customerName).toSet().join('، ');
         await _say(
           list.isEmpty
               ? 'لا توجد فواتير $label.'
-              : '$label: ${list.length} ${list.length == 1 ? 'فاتورة' : 'فواتير'}، لعملاء مثل: $names.',
+              : '$label: ${list.length} ${list.length == 1 ? 'فاتورة' : 'فواتير'}.',
           userText: userText,
         );
 
@@ -1197,24 +1297,15 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
 
       case VoiceActionType.enrollVoice:
         if (!_requireAuth(userText)) return;
-        await _enrollFlow();
+        await _enrollByVoice();
 
       case VoiceActionType.deleteVoice:
         if (!_requireAuth(userText)) return;
-        await _confirm('هل تريد حذف بصمة صوتك؟ قل نعم أو لا.', userText, () async {
-          await deleteVoice();
-          await _say('حذفت البصمة. سأستمع للمتكلم الأساسي في كل تسجيل.', force: true);
-        });
+        await _deleteByVoice();
     }
   }
 
-  Future<void> _openDestination(AppDestination d, String userText) async {
-    final isAdmin = _auth.user?.isAdmin == true;
-    if ((d == AppDestination.users || d == AppDestination.audit) && !isAdmin) {
-      await _say('هذا القسم متاح للمدير فقط.', userText: userText);
-      return;
-    }
-    collapse();
+  void _goTo(AppDestination d) {
     switch (d) {
       case AppDestination.home:
         _nav.goTab(0);
@@ -1242,11 +1333,21 @@ class VoiceAssistantProvider extends ChangeNotifier with WidgetsBindingObserver 
         _nav.popToRoot();
         unawaited(_nav.push(const InsightsScreen()));
     }
+  }
+
+  Future<void> _openDestination(AppDestination d, String userText) async {
+    final isAdmin = _auth.user?.isAdmin == true;
+    if ((d == AppDestination.users || d == AppDestination.audit) && !isAdmin) {
+      await _say('هذا القسم متاح للمدير فقط.', userText: userText);
+      return;
+    }
+    collapse();
+    _goTo(d);
     final spoken = switch (d) {
-      AppDestination.home => 'الصفحة الرئيسية. ${_homeSummary()}',
-      AppDestination.customers => 'العملاء. ${_customersSummary()}',
-      AppDestination.products => 'المنتجات. ${_productsSummary()}',
-      AppDestination.invoices => 'الفواتير. ${_invoicesSummary()}',
+      AppDestination.home => 'الصفحة الرئيسية.',
+      AppDestination.customers => 'العملاء. عددهم ${_data.customers.length}.',
+      AppDestination.products => 'المنتجات. عددها ${_data.products.length}.',
+      AppDestination.invoices => 'الفواتير. عددها ${_data.invoices.length}.',
       AppDestination.settings => 'الإعدادات.',
       AppDestination.help => 'دليل الأوامر.',
       AppDestination.users => 'إدارة المستخدمين.',
